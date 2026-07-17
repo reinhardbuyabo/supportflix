@@ -6,6 +6,7 @@ interface SelectProps {
   options: { value: string; label: string }[];
   placeholder?: string;
   className?: string;
+  disabled?: boolean;
 }
 
 export function Select({
@@ -14,11 +15,13 @@ export function Select({
   options,
   placeholder,
   className,
+  disabled,
 }: SelectProps) {
   return (
     <select
       value={value}
       onChange={(e) => onChange(e.target.value)}
+      disabled={disabled}
       className={clsx(
         "bg-card border border-border rounded px-3 py-2 text-sm text-foreground",
         "focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus:border-primary/40 transition-all duration-150",

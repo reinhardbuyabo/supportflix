@@ -62,7 +62,7 @@ router.post("/", async (req, res) => {
       INSERT INTO tickets (customer_id, category_id, title, description, priority, status)
       VALUES ($1, $2, $3, $4, $5::ticket_priority, $6::ticket_status)
       RETURNING id
-    `, [customer_id, category_id, title, description || null, dbPriority, dbStatus]);
+    `, [customer_id, category_id, title, description || "", dbPriority, dbStatus]);
     const ticketId = result.rows[0].id;
     const full = await pool.query(`
       SELECT

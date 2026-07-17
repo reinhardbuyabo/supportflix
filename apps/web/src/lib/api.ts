@@ -7,8 +7,15 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
     headers: { "Content-Type": "application/json", ...init?.headers },
     ...init,
   });
-  const body = await res.json();
-  if (!res.ok) throw new Error(body.error || `Request failed: ${res.status}`);
+  let body: Record<string, unknown>;
+  try {
+    body = await res.json();
+  } catch {
+    throw new Error(
+      `API server unreachable (${res.status} ${res.statusText}) — is the backend running on port 3000?`
+    );
+  }
+  if (!res.ok) throw new Error(body.error as string || `Request failed: ${res.status}`);
   return body.data as T;
 }
 

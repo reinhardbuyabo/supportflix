@@ -2,8 +2,6 @@ import { useState, useMemo, useEffect } from "react";
 import { motion } from "motion/react";
 import {
   Plus,
-  Search,
-  X,
   ChevronLeft,
   ArrowRight,
   Clock,
@@ -13,6 +11,9 @@ import {
 } from "lucide-react";
 import { clsx } from "clsx";
 import { formatDate, formatDateTime } from "../lib/utils";
+import * as api from "../lib/api";
+import { toLocalCustomer, toLocalTicket, toLocalComment } from "../lib/transform";
+import type { Category } from "../lib/types";
 import {
   PriorityBadge,
   StatusBadge,
@@ -27,222 +28,10 @@ import {
   Sidebar,
 } from "./components";
 import type { Screen } from "./types";
+import type { Priority, Status, Customer, Ticket, Note } from "../lib/local-types";
+import { TicketsList } from "./screens/TicketsList";
+import { CustomersScreen } from "./screens/CustomersScreen";
 
-// ─── Types ───────────────────────────────────────────────────────────────────
-
-type Priority = "low" | "medium" | "high" | "critical";
-type Status = "open" | "in-progress" | "resolved" | "closed";
-
-interface Customer {
-  id: string;
-  name: string;
-  email: string;
-  phone: string;
-  createdAt: Date;
-}
-
-interface Note {
-  id: string;
-  content: string;
-  createdAt: Date;
-}
-
-interface Ticket {
-  id: string;
-  title: string;
-  description: string;
-  customerId: string;
-  category: string;
-  priority: Priority;
-  status: Status;
-  createdAt: Date;
-  updatedAt: Date;
-  notes: Note[];
-}
-
-// ─── Seed Data ────────────────────────────────────────────────────────────────
-
-const INITIAL_CUSTOMERS: Customer[] = [
-  {
-    id: "c1",
-    name: "Aria Chen",
-    email: "aria.chen@novavault.io",
-    phone: "+1 415 220 3041",
-    createdAt: new Date("2024-11-12"),
-  },
-  {
-    id: "c2",
-    name: "Marcus Webb",
-    email: "m.webb@latticeworks.com",
-    phone: "+1 212 874 5590",
-    createdAt: new Date("2024-12-01"),
-  },
-  {
-    id: "c3",
-    name: "Selin Kaya",
-    email: "selin@meridianfin.co",
-    phone: "+44 20 7946 0234",
-    createdAt: new Date("2025-01-08"),
-  },
-  {
-    id: "c4",
-    name: "James Okafor",
-    email: "james.okafor@strata.ai",
-    phone: "+1 617 390 8820",
-    createdAt: new Date("2025-01-15"),
-  },
-  {
-    id: "c5",
-    name: "Priya Nair",
-    email: "priya.nair@lumnio.com",
-    phone: "+1 650 554 7823",
-    createdAt: new Date("2025-02-03"),
-  },
-];
-
-const CATEGORIES = [
-  "Billing",
-  "Technical",
-  "Account",
-  "Integration",
-  "Feature Request",
-  "Performance",
-  "Security",
-];
-
-const INITIAL_TICKETS: Ticket[] = [
-  {
-    id: "TKT-001",
-    title: "Invoice total incorrect after plan upgrade",
-    description:
-      "After upgrading from the Starter to Pro plan mid-cycle, the next invoice showed the full Pro price without prorating the remaining days on the Starter plan. Expected a prorated amount based on the upgrade date.",
-    customerId: "c1",
-    category: "Billing",
-    priority: "high",
-    status: "open",
-    createdAt: new Date("2025-03-01T09:14:00"),
-    updatedAt: new Date("2025-03-01T09:14:00"),
-    notes: [
-      {
-        id: "n1",
-        content:
-          "Confirmed the upgrade occurred on Feb 15. Checking billing engine logic for proration gaps.",
-        createdAt: new Date("2025-03-01T10:22:00"),
-      },
-    ],
-  },
-  {
-    id: "TKT-002",
-    title: "API rate limit errors on batch webhook delivery",
-    description:
-      "When processing large batches of events via the webhook endpoint, we frequently receive 429 responses. Our volume is within the documented limit of 1000 req/min but the errors persist.",
-    customerId: "c2",
-    category: "Technical",
-    priority: "critical",
-    status: "in-progress",
-    createdAt: new Date("2025-03-02T14:30:00"),
-    updatedAt: new Date("2025-03-03T11:05:00"),
-    notes: [
-      {
-        id: "n2",
-        content:
-          "Reproduced the issue in staging with a batch of 400 events. Investigating the rate limiter sliding window implementation.",
-        createdAt: new Date("2025-03-03T09:15:00"),
-      },
-      {
-        id: "n3",
-        content:
-          "Root cause identified — the global limit applies across all concurrent requests, not per customer. Fix is in review.",
-        createdAt: new Date("2025-03-03T11:05:00"),
-      },
-    ],
-  },
-  {
-    id: "TKT-003",
-    title: "SSO login redirecting to wrong tenant",
-    description:
-      "After configuring SAML SSO, users are being redirected to the default workspace instead of the correct tenant. The entityID and ACS URL have been verified multiple times.",
-    customerId: "c3",
-    category: "Account",
-    priority: "high",
-    status: "in-progress",
-    createdAt: new Date("2025-03-04T08:55:00"),
-    updatedAt: new Date("2025-03-05T16:40:00"),
-    notes: [],
-  },
-  {
-    id: "TKT-004",
-    title: "Slack integration not posting resolved ticket events",
-    description:
-      "The Slack integration correctly posts new ticket and status-change events, but resolved ticket events are not appearing in the configured channel despite the toggle being enabled.",
-    customerId: "c4",
-    category: "Integration",
-    priority: "medium",
-    status: "resolved",
-    createdAt: new Date("2025-02-20T11:00:00"),
-    updatedAt: new Date("2025-02-27T14:10:00"),
-    notes: [
-      {
-        id: "n4",
-        content:
-          "Identified missing event handler for the resolved state in the Slack adapter. Deployed fix to production.",
-        createdAt: new Date("2025-02-27T14:10:00"),
-      },
-    ],
-  },
-  {
-    id: "TKT-005",
-    title: "Dashboard reports loading slowly under heavy data",
-    description:
-      "Report dashboards with date ranges longer than 90 days take 15–20 seconds to load. Customers with large data volumes are reporting timeouts before results appear.",
-    customerId: "c5",
-    category: "Performance",
-    priority: "high",
-    status: "open",
-    createdAt: new Date("2025-03-05T13:20:00"),
-    updatedAt: new Date("2025-03-05T13:20:00"),
-    notes: [],
-  },
-  {
-    id: "TKT-006",
-    title: "Request to add CSV export for filtered views",
-    description:
-      "We need to export the filtered ticket list as a CSV for weekly reporting. Currently we have to pull data manually through the API which is time-consuming.",
-    customerId: "c1",
-    category: "Feature Request",
-    priority: "low",
-    status: "open",
-    createdAt: new Date("2025-03-06T10:00:00"),
-    updatedAt: new Date("2025-03-06T10:00:00"),
-    notes: [],
-  },
-  {
-    id: "TKT-007",
-    title: "Audit log missing entries for bulk operations",
-    description:
-      "Bulk status changes performed via the API do not appear in the audit log. Individual API calls are logged correctly. This creates a compliance gap.",
-    customerId: "c2",
-    category: "Security",
-    priority: "medium",
-    status: "closed",
-    createdAt: new Date("2025-02-10T09:30:00"),
-    updatedAt: new Date("2025-02-18T16:00:00"),
-    notes: [
-      {
-        id: "n5",
-        content:
-          "Resolved. Bulk operations now emit individual audit events per record. Deployed 2025-02-18.",
-        createdAt: new Date("2025-02-18T16:00:00"),
-      },
-    ],
-  },
-];
-
-// ─── Utilities ────────────────────────────────────────────────────────────────
-
-function generateId() {
-  return Math.random().toString(36).substr(2, 8).toUpperCase();
-}
 
 
 
@@ -456,232 +245,45 @@ function Dashboard({
   );
 }
 
-// ─── Tickets List ─────────────────────────────────────────────────────────────
-
-function TicketsList({
-  tickets,
-  customers,
-  onNav,
-  onCreateTicket,
-}: {
-  tickets: Ticket[];
-  customers: Customer[];
-  onNav: (s: Screen, id?: string) => void;
-  onCreateTicket: () => void;
-}) {
-  const [search, setSearch] = useState("");
-  const [fCustomer, setFCustomer] = useState("");
-  const [fStatus, setFStatus] = useState("");
-  const [fPriority, setFPriority] = useState("");
-
-  const filtered = useMemo(() => {
-    return tickets.filter((t) => {
-      const customer = customers.find((c) => c.id === t.customerId);
-      const q = search.toLowerCase();
-      const matchSearch =
-        !q ||
-        t.title.toLowerCase().includes(q) ||
-        t.description.toLowerCase().includes(q) ||
-        customer?.name.toLowerCase().includes(q) ||
-        t.id.toLowerCase().includes(q);
-      return (
-        matchSearch &&
-        (!fCustomer || t.customerId === fCustomer) &&
-        (!fStatus || t.status === fStatus) &&
-        (!fPriority || t.priority === fPriority)
-      );
-    });
-  }, [tickets, customers, search, fCustomer, fStatus, fPriority]);
-
-  const hasFilters = fCustomer || fStatus || fPriority;
-  const noResults = filtered.length === 0;
-
-  return (
-    <PageWrap>
-      <div className="px-8 py-8 max-w-5xl mx-auto space-y-6">
-        <div className="flex items-start justify-between">
-          <div>
-            <h1 className="text-lg font-semibold text-foreground">Tickets</h1>
-            <p className="text-sm text-muted-foreground mt-0.5">
-              Manage and track customer support issues
-            </p>
-          </div>
-          <Btn onClick={onCreateTicket}>
-            <Plus size={14} /> Create Ticket
-          </Btn>
-        </div>
-
-        {/* Search + filters */}
-        <div className="flex items-center gap-2 flex-wrap">
-          <div className="relative flex-1 min-w-48 max-w-xs">
-            <Search
-              size={13}
-              className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
-            />
-            <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search tickets..."
-              className="w-full bg-card border border-border rounded pl-8 pr-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus:border-primary/40 transition-all"
-            />
-          </div>
-          <Select
-            value={fCustomer}
-            onChange={setFCustomer}
-            placeholder="Customer"
-            options={customers.map((c) => ({ value: c.id, label: c.name }))}
-            className="w-38"
-          />
-          <Select
-            value={fStatus}
-            onChange={setFStatus}
-            placeholder="Status"
-            options={[
-              { value: "open", label: "Open" },
-              { value: "in-progress", label: "In Progress" },
-              { value: "resolved", label: "Resolved" },
-              { value: "closed", label: "Closed" },
-            ]}
-            className="w-34"
-          />
-          <Select
-            value={fPriority}
-            onChange={setFPriority}
-            placeholder="Priority"
-            options={[
-              { value: "low", label: "Low" },
-              { value: "medium", label: "Medium" },
-              { value: "high", label: "High" },
-              { value: "critical", label: "Critical" },
-            ]}
-            className="w-30"
-          />
-          {hasFilters && (
-            <button
-              onClick={() => {
-                setFCustomer("");
-                setFStatus("");
-                setFPriority("");
-              }}
-              className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
-            >
-              <X size={12} /> Clear
-            </button>
-          )}
-        </div>
-
-        {/* Table or empty state */}
-        {noResults ? (
-          <EmptyState
-            icon={<TicketIcon size={20} className="text-muted-foreground" />}
-            title={
-              hasFilters || search
-                ? "No tickets match your filters"
-                : "No tickets yet"
-            }
-            description={
-              hasFilters || search
-                ? "Try adjusting or clearing your current filters."
-                : "Create your first support ticket to get started."
-            }
-            action={
-              !hasFilters && !search ? (
-                <Btn onClick={onCreateTicket} size="sm">
-                  <Plus size={13} /> Create Ticket
-                </Btn>
-              ) : undefined
-            }
-          />
-        ) : (
-          <div className="bg-card border border-border rounded-lg overflow-hidden">
-            <div className="grid grid-cols-[minmax(0,2.5fr)_minmax(0,1.4fr)_minmax(0,1fr)_90px_110px_100px] px-5 py-2.5 border-b border-border bg-muted/30">
-              {[
-                "Ticket",
-                "Customer",
-                "Category",
-                "Priority",
-                "Status",
-                "Updated",
-              ].map((h) => (
-                <span
-                  key={h}
-                  className="text-xs font-medium text-muted-foreground uppercase tracking-wider"
-                >
-                  {h}
-                </span>
-              ))}
-            </div>
-            {filtered.map((ticket, i) => {
-              const customer = customers.find(
-                (c) => c.id === ticket.customerId
-              );
-              return (
-                <motion.div
-                  key={ticket.id}
-                  layout
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  transition={{ duration: 0.15 }}
-                  onClick={() => onNav("ticket-detail", ticket.id)}
-                  className={clsx(
-                    "grid grid-cols-[minmax(0,2.5fr)_minmax(0,1.4fr)_minmax(0,1fr)_90px_110px_100px] items-center px-5 py-3 cursor-pointer transition-colors hover:bg-muted/40",
-                    i < filtered.length - 1 && "border-b border-border"
-                  )}
-                >
-                  <div className="min-w-0 pr-3">
-                    <div className="text-sm text-foreground truncate">
-                      {ticket.title}
-                    </div>
-                    <div className="text-xs font-mono text-muted-foreground mt-0.5">
-                      {ticket.id}
-                    </div>
-                  </div>
-                  <span className="text-sm text-muted-foreground truncate pr-2">
-                    {customer?.name}
-                  </span>
-                  <span className="text-sm text-muted-foreground truncate pr-2">
-                    {ticket.category}
-                  </span>
-                  <PriorityBadge priority={ticket.priority} />
-                  <StatusBadge status={ticket.status} />
-                  <span className="text-xs font-mono text-muted-foreground">
-                    {formatDate(ticket.updatedAt)}
-                  </span>
-                </motion.div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-    </PageWrap>
-  );
-}
-
 // ─── Create Ticket ────────────────────────────────────────────────────────────
 
 function CreateTicket({
   customers,
+  categories,
   onSubmit,
   onCancel,
+  initialCustomerId,
 }: {
   customers: Customer[];
+  categories: Category[];
   onSubmit: (
-    data: Omit<Ticket, "id" | "createdAt" | "updatedAt" | "notes">
+    data: Omit<Ticket, "id" | "createdAt" | "updatedAt" | "notes"> & { category_id?: string }
   ) => void;
   onCancel: () => void;
+  initialCustomerId?: string;
 }) {
-  const [customerId, setCustomerId] = useState("");
+  const [customerId, setCustomerId] = useState(initialCustomerId || "");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [category, setCategory] = useState("");
+  const [categoryId, setCategoryId] = useState("");
   const [priority, setPriority] = useState<Priority>("medium");
 
-  const valid = customerId && title.trim() && category;
+  const selectedCustomer = customers.find((c) => c.id === customerId);
+  const valid = customerId && title.trim() && categoryId;
+  const selectedCategory = categories.find((c) => c.id === categoryId);
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!valid) return;
-    onSubmit({ customerId, title, description, category, priority, status: "open" });
+    onSubmit({
+      customerId,
+      title,
+      description,
+      category: selectedCategory?.name || "",
+      category_id: categoryId,
+      priority,
+      status: "open" as const,
+    });
   }
 
   return (
@@ -701,6 +303,15 @@ function CreateTicket({
             Open a new support ticket for a customer
           </p>
         </div>
+
+        {selectedCustomer && (
+          <div className="mb-5 flex items-center gap-2 bg-primary/5 border border-primary/20 rounded-lg px-4 py-3 text-sm">
+            <span className="text-muted-foreground">Creating ticket as</span>
+            <span className="font-medium text-foreground">{selectedCustomer.name}</span>
+            <span className="text-muted-foreground text-xs">({selectedCustomer.email})</span>
+          </div>
+        )}
+
         <form
           onSubmit={handleSubmit}
           className="bg-card border border-border rounded-lg p-6 space-y-5"
@@ -712,6 +323,7 @@ function CreateTicket({
               placeholder="Select customer..."
               options={customers.map((c) => ({ value: c.id, label: c.name }))}
               className="w-full"
+              disabled={!!initialCustomerId}
             />
           </Field>
           <Field label="Title" required>
@@ -732,10 +344,10 @@ function CreateTicket({
           <div className="grid grid-cols-2 gap-4">
             <Field label="Category" required>
               <Select
-                value={category}
-                onChange={setCategory}
+                value={categoryId}
+                onChange={setCategoryId}
                 placeholder="Select category..."
-                options={CATEGORIES.map((c) => ({ value: c, label: c }))}
+                options={categories.map((c) => ({ value: c.id, label: c.name }))}
                 className="w-full"
               />
             </Field>
@@ -786,22 +398,26 @@ function TicketDetail({
   onBack: () => void;
   onUpdate: (t: Ticket) => void;
 }) {
+  const [notes, setNotes] = useState<Note[]>(ticket.notes);
   const [noteText, setNoteText] = useState("");
   const customer = customers.find((c) => c.id === ticket.customerId);
 
-  function addNote() {
+  useEffect(() => {
+    api.getComments(ticket.id).then((comments) => {
+      setNotes(comments.map(toLocalComment));
+    }).catch(() => {});
+  }, [ticket.id]);
+
+  async function addNote() {
     if (!noteText.trim()) return;
-    const newNote: Note = {
-      id: generateId(),
-      content: noteText.trim(),
-      createdAt: new Date(),
-    };
-    onUpdate({
-      ...ticket,
-      notes: [...ticket.notes, newNote],
-      updatedAt: new Date(),
-    });
-    setNoteText("");
+    try {
+      const created = await api.createComment(ticket.id, noteText.trim());
+      const newNote = toLocalComment(created);
+      setNotes((prev) => [...prev, newNote]);
+      setNoteText("");
+    } catch (err) {
+      console.error("Failed to add note:", err);
+    }
   }
 
   return (
@@ -886,13 +502,13 @@ function TicketDetail({
                 </h3>
               </div>
               <div className="p-5">
-                {ticket.notes.length === 0 && (
+                {notes.length === 0 && (
                   <p className="text-sm text-muted-foreground mb-4">
                     No notes yet — add the first update below.
                   </p>
                 )}
                 <div className="space-y-0 mb-4">
-                  {ticket.notes.map((n, i) => (
+                  {notes.map((n, i) => (
                     <motion.div
                       key={n.id}
                       initial={{ opacity: 0, y: 8 }}
@@ -902,14 +518,14 @@ function TicketDetail({
                     >
                       <div className="flex flex-col items-center shrink-0">
                         <div className="w-2 h-2 rounded-full bg-primary mt-1.5" />
-                        {i < ticket.notes.length - 1 && (
+                        {i < notes.length - 1 && (
                           <div className="w-px flex-1 bg-border mt-1 min-h-4" />
                         )}
                       </div>
                       <div
                         className={clsx(
                           "flex-1",
-                          i < ticket.notes.length - 1 ? "pb-5" : "pb-0"
+                          i < notes.length - 1 ? "pb-5" : "pb-0"
                         )}
                       >
                         <p className="text-sm text-foreground leading-relaxed">
@@ -925,7 +541,7 @@ function TicketDetail({
                 <div
                   className={clsx(
                     "space-y-2",
-                    ticket.notes.length > 0 && "border-t border-border pt-4"
+                    notes.length > 0 && "border-t border-border pt-4"
                   )}
                 >
                   <Textarea
@@ -998,127 +614,6 @@ function TicketDetail({
             )}
           </div>
         </div>
-      </div>
-    </PageWrap>
-  );
-}
-
-// ─── Customers ────────────────────────────────────────────────────────────────
-
-function CustomersScreen({
-  customers,
-  tickets,
-  onRegister,
-}: {
-  customers: Customer[];
-  tickets: Ticket[];
-  onRegister: () => void;
-}) {
-  const [search, setSearch] = useState("");
-
-  const filtered = customers.filter(
-    (c) =>
-      !search ||
-      c.name.toLowerCase().includes(search.toLowerCase()) ||
-      c.email.toLowerCase().includes(search.toLowerCase())
-  );
-
-  return (
-    <PageWrap>
-      <div className="px-8 py-8 max-w-4xl mx-auto space-y-6">
-        <div className="flex items-start justify-between">
-          <div>
-            <h1 className="text-lg font-semibold text-foreground">
-              Customers
-            </h1>
-            <p className="text-sm text-muted-foreground mt-0.5">
-              Manage your registered customers
-            </p>
-          </div>
-          <Btn onClick={onRegister}>
-            <Plus size={14} /> Register Customer
-          </Btn>
-        </div>
-
-        <div className="relative max-w-xs">
-          <Search
-            size={13}
-            className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
-          />
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search customers..."
-            className="w-full bg-card border border-border rounded pl-8 pr-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus:border-primary/40 transition-all"
-          />
-        </div>
-
-        {filtered.length === 0 ? (
-          <EmptyState
-            icon={<Users size={20} className="text-muted-foreground" />}
-            title="No customers found"
-            description="Register your first customer to start creating tickets."
-            action={
-              <Btn onClick={onRegister} size="sm">
-                <Plus size={13} /> Register Customer
-              </Btn>
-            }
-          />
-        ) : (
-          <div className="bg-card border border-border rounded-lg overflow-hidden">
-            <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,2fr)_minmax(0,1.4fr)_80px_80px] px-5 py-2.5 border-b border-border bg-muted/30">
-              {["Name", "Email", "Phone", "Tickets", "Open"].map((h) => (
-                <span
-                  key={h}
-                  className="text-xs font-medium text-muted-foreground uppercase tracking-wider"
-                >
-                  {h}
-                </span>
-              ))}
-            </div>
-            {filtered.map((customer, i) => {
-              const total = tickets.filter(
-                (t) => t.customerId === customer.id
-              ).length;
-              const open = tickets.filter(
-                (t) =>
-                  t.customerId === customer.id && t.status === "open"
-              ).length;
-              return (
-                <div
-                  key={customer.id}
-                  className={clsx(
-                    "grid grid-cols-[minmax(0,2fr)_minmax(0,2fr)_minmax(0,1.4fr)_80px_80px] items-center px-5 py-3.5 transition-colors hover:bg-muted/40",
-                    i < filtered.length - 1 && "border-b border-border"
-                  )}
-                >
-                  <span className="text-sm font-medium text-foreground truncate pr-2">
-                    {customer.name}
-                  </span>
-                  <span className="text-sm text-muted-foreground truncate pr-2">
-                    {customer.email}
-                  </span>
-                  <span className="text-sm text-muted-foreground truncate pr-2">
-                    {customer.phone}
-                  </span>
-                  <span className="text-sm font-mono text-foreground">
-                    {total}
-                  </span>
-                  <span
-                    className={clsx(
-                      "text-sm font-mono",
-                      open > 0
-                        ? "text-sky-600 dark:text-sky-400"
-                        : "text-muted-foreground"
-                    )}
-                  >
-                    {open}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        )}
       </div>
     </PageWrap>
   );
@@ -1209,48 +704,98 @@ export default function App() {
   const [dark, setDark] = useState(false);
   const [screen, setScreen] = useState<Screen>("dashboard");
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [tickets, setTickets] = useState<Ticket[]>(INITIAL_TICKETS);
-  const [customers, setCustomers] = useState<Customer[]>(INITIAL_CUSTOMERS);
+  const [activeCustomerId, setActiveCustomerId] = useState<string | null>(null);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [tickets, setTickets] = useState<Ticket[]>([]);
+  const [customers, setCustomers] = useState<Customer[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", dark);
   }, [dark]);
+
+  useEffect(() => {
+    async function load() {
+      try {
+        const [cats, custs, ticks] = await Promise.all([
+          api.getCategories(),
+          api.getCustomers(),
+          api.getTickets(),
+        ]);
+        setCategories(cats);
+        setCustomers(custs.map(toLocalCustomer));
+        setTickets(ticks.map(toLocalTicket));
+      } catch (err) {
+        setLoadError(String(err));
+      } finally {
+        setLoading(false);
+      }
+    }
+    load();
+  }, []);
 
   function nav(s: Screen, id?: string) {
     setScreen(s);
     if (id) setSelectedId(id);
   }
 
-  function handleCreateTicket(
-    data: Omit<Ticket, "id" | "createdAt" | "updatedAt" | "notes">
+  async function handleCreateTicket(
+    data: Omit<Ticket, "id" | "createdAt" | "updatedAt" | "notes"> & { category_id?: string }
   ) {
-    const now = new Date();
-    const next = tickets.length + 1;
-    const newTicket: Ticket = {
-      ...data,
-      id: `TKT-${String(next).padStart(3, "0")}`,
-      createdAt: now,
-      updatedAt: now,
-      notes: [],
-    };
-    setTickets((prev) => [newTicket, ...prev]);
-    nav("tickets");
+    try {
+      const { category_id, ...rest } = data as any;
+      const created = await api.createTicket({
+        customer_id: rest.customerId,
+        category_id: category_id || "",
+        title: rest.title,
+        description: rest.description,
+        priority: rest.priority,
+        status: "open",
+      });
+      setTickets((prev) => [toLocalTicket(created), ...prev]);
+      setActiveCustomerId(null);
+      nav("tickets");
+    } catch (err) {
+      console.error("Failed to create ticket:", err);
+    }
   }
 
-  function handleRegisterCustomer(
+  async function handleRegisterCustomer(
     data: Omit<Customer, "id" | "createdAt">
   ) {
-    const newCustomer: Customer = {
-      ...data,
-      id: `C-${generateId()}`,
-      createdAt: new Date(),
-    };
-    setCustomers((prev) => [...prev, newCustomer]);
-    nav("customers");
+    try {
+      const created = await api.createCustomer({
+        name: data.name,
+        email: data.email,
+        phone: data.phone || undefined,
+      });
+      const local = toLocalCustomer(created);
+      setCustomers((prev) => [...prev, local]);
+      setActiveCustomerId(local.id);
+      nav("create-ticket");
+    } catch (err) {
+      console.error("Failed to create customer:", err);
+    }
   }
 
-  function handleUpdateTicket(updated: Ticket) {
-    setTickets((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
+  async function handleUpdateTicket(updated: Ticket) {
+    try {
+      const patched = await api.updateTicket(updated.id, {
+        status: updated.status,
+        priority: updated.priority,
+      });
+      setTickets((prev) =>
+        prev.map((t) => (t.id === patched.id ? toLocalTicket(patched) : t))
+      );
+    } catch (err) {
+      console.error("Failed to update ticket:", err);
+    }
+  }
+
+  function handleCancelCreateTicket() {
+    setActiveCustomerId(null);
+    nav("tickets");
   }
 
   const selectedTicket = tickets.find((t) => t.id === selectedId);
@@ -1271,7 +816,17 @@ export default function App() {
         onToggleDark={() => setDark((d) => !d)}
       />
       <main className="flex-1 overflow-y-auto">
-        {screen === "dashboard" && (
+        {loading && (
+          <div className="flex items-center justify-center h-full text-sm text-muted-foreground">
+            Loading...
+          </div>
+        )}
+        {loadError && !loading && (
+          <div className="flex items-center justify-center h-full text-sm text-destructive">
+            {loadError}
+          </div>
+        )}
+        {!loading && !loadError && screen === "dashboard" && (
           <Dashboard
             key="dashboard"
             tickets={tickets}
@@ -1291,10 +846,12 @@ export default function App() {
         )}
         {screen === "create-ticket" && (
           <CreateTicket
-            key="create-ticket"
+            key={"create-ticket" + (activeCustomerId || "")}
             customers={customers}
+            categories={categories}
+            initialCustomerId={activeCustomerId || undefined}
             onSubmit={handleCreateTicket}
-            onCancel={() => nav("tickets")}
+            onCancel={handleCancelCreateTicket}
           />
         )}
         {screen === "ticket-detail" && selectedTicket && (
