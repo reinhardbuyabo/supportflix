@@ -621,6 +621,8 @@ function TicketDetail({
 
 // ─── Register Customer ────────────────────────────────────────────────────────
 
+const PHONE_RE = /^\+254\d{7,12}$/;
+
 function RegisterCustomer({
   onSubmit,
   onCancel,
@@ -632,7 +634,8 @@ function RegisterCustomer({
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
 
-  const valid = name.trim() && email.trim();
+  const phoneValid = !phone || PHONE_RE.test(phone);
+  const valid = name.trim() && email.trim() && phoneValid;
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -680,9 +683,14 @@ function RegisterCustomer({
             <Input
               value={phone}
               onChange={setPhone}
-              placeholder="e.g. +1 555 000 1234"
+              placeholder="e.g. +254712345678"
               type="tel"
             />
+            {phone && !phoneValid && (
+              <p className="text-xs text-destructive mt-1">
+                Phone must start with +254 followed by 7–12 digits
+              </p>
+            )}
           </Field>
           <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-border">
             <Btn variant="secondary" onClick={onCancel}>

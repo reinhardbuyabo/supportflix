@@ -21,6 +21,10 @@ router.post("/", async (req, res) => {
       res.status(400).json({ error: "name and email are required" });
       return;
     }
+    if (phone && !/^\+254\d{7,12}$/.test(phone)) {
+      res.status(400).json({ error: "phone must start with +254 followed by 7–12 digits" });
+      return;
+    }
     const result = await pool.query(
       `INSERT INTO customers (name, email, phone) VALUES ($1, $2, $3)
        RETURNING id, name, email, phone, created_at, updated_at`,
