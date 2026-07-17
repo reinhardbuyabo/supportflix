@@ -7,3 +7,5 @@ export { Select } from "./Select";
 export { Field } from "./Field";
 export { EmptyState } from "./EmptyState";
 export { DetailRow } from "./DetailRow";
+export { PageWrap } from "./PageWrap";
+export { Sidebar } from "./Sidebar";
