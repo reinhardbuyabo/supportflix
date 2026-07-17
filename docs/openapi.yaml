@@ -1,0 +1,606 @@
+openapi: "3.0.3"
+info:
+  title: SupportFlix API
+  description: |
+    Customer support ticket management API.
+    Base URL: `http://localhost:3000/api`
+
+    All responses follow the pattern:
+    - Success: `{ "data": <entity|entity[]> }`
+    - Error:   `{ "error": "<message>" }`
+  version: "1.0.0"
+  contact:
+    name: SupportFlix Team
+
+servers:
+  - url: http://localhost:3000/api
+    description: Local development server
+
+paths:
+  # ─── Health ───────────────────────────────────────────────────────────────────
+  /health:
+    get:
+      summary: Health check
+      description: Returns the service status.
+      tags: [Health]
+      responses:
+        "200":
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+                  service:
+                    type: string
+                    example: supportflix-api
+                required: [status, service]
+
+  /health/db:
+    get:
+      summary: Database health check
+      description: Returns the current database time. Useful for verifying DB connectivity.
+      tags: [Health]
+      responses:
+        "200":
+          description: Database is reachable
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+                  time:
+                    type: string
+                    format: date-time
+                    example: "2026-07-17T08:40:59.475Z"
+                required: [status, time]
+        "503":
+          description: Database unreachable
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: error
+                  message:
+                    type: string
+
+  # ─── Categories ──────────────────────────────────────────────────────────────
+  /categories:
+    get:
+      summary: List all categories
+      description: Returns all ticket categories sorted by name.
+      tags: [Categories]
+      responses:
+        "200":
+          description: Array of categories
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Category"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+  # ─── Customers ───────────────────────────────────────────────────────────────
+  /customers:
+    get:
+      summary: List all customers
+      description: Returns all customers sorted by creation date (newest first).
+      tags: [Customers]
+      responses:
+        "200":
+          description: Array of customers
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Customer"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+    post:
+      summary: Create a customer
+      description: |
+        Registers a new customer. Email must be unique.
+        On success, auto-navigates to the create-ticket flow with this customer pre-selected.
+      tags: [Customers]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email]
+              properties:
+                name:
+                  type: string
+                  description: Customer's full name
+                  example: Sarah Okonkwo
+                email:
+                  type: string
+                  format: email
+                  description: Must be unique across all customers
+                  example: sarah@company.com
+                phone:
+                  type: string
+                  description: Optional phone number
+                  example: "+1 555 000 1234"
+      responses:
+        "201":
+          description: Customer created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Customer"
+        "400":
+          description: Missing required fields
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+                    example: name and email are required
+        "409":
+          description: Email already exists
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+                    example: A customer with this email already exists
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+  # ─── Tickets ─────────────────────────────────────────────────────────────────
+  /tickets:
+    get:
+      summary: List all tickets
+      description: |
+        Returns all tickets with joined customer and category names.
+        Sorted by creation date (newest first).
+        Priority and status are returned in lowercase with hyphens.
+      tags: [Tickets]
+      responses:
+        "200":
+          description: Array of tickets
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Ticket"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+    post:
+      summary: Create a ticket
+      description: |
+        Creates a new support ticket. Priority defaults to "medium",
+        status defaults to "open" if not provided.
+      tags: [Tickets]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [customer_id, category_id, title]
+              properties:
+                customer_id:
+                  type: string
+                  format: uuid
+                  description: Must reference an existing customer
+                  example: "c57be56a-4fda-4e26-bc69-a638bc4377b4"
+                category_id:
+                  type: string
+                  format: uuid
+                  description: Must reference an existing category
+                  example: "15bace67-0253-4f5d-88f7-0e19615de3bf"
+                title:
+                  type: string
+                  description: Brief summary of the issue
+                  example: "Login button not responding on Safari"
+                description:
+                  type: string
+                  description: Detailed description of the issue
+                  example: "Users on Safari 17 cannot click the login button. Works fine on Chrome."
+                priority:
+                  type: string
+                  enum: [low, medium, high, critical]
+                  description: Defaults to "medium"
+                  example: high
+                status:
+                  type: string
+                  enum: [open, in-progress, resolved, closed]
+                  description: Defaults to "open"
+                  example: open
+      responses:
+        "201":
+          description: Ticket created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Ticket"
+        "400":
+          description: Missing required fields
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+                    example: "customer_id, category_id, and title are required"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+  /tickets/{ticketId}:
+    get:
+      summary: Get ticket details
+      description: Returns a single ticket with extended customer contact info.
+      tags: [Tickets]
+      parameters:
+        - name: ticketId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          example: "4c41de6c-ab53-46d7-8eb4-6a4ee99577b6"
+      responses:
+        "200":
+          description: Ticket details
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/TicketDetail"
+        "404":
+          description: Ticket not found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+                    example: Ticket not found
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+    patch:
+      summary: Update a ticket
+      description: |
+        Updates one or more fields on an existing ticket.
+        Only provided fields are updated. At least one field is required.
+      tags: [Tickets]
+      parameters:
+        - name: ticketId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          example: "4c41de6c-ab53-46d7-8eb4-6a4ee99577b6"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              properties:
+                priority:
+                  type: string
+                  enum: [low, medium, high, critical]
+                  example: critical
+                status:
+                  type: string
+                  enum: [open, in-progress, resolved, closed]
+                  example: in-progress
+                description:
+                  type: string
+                  example: "Updated description with more details"
+                title:
+                  type: string
+                  example: "Updated ticket title"
+      responses:
+        "200":
+          description: Ticket updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Ticket"
+        "400":
+          description: No fields to update
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+                    example: No fields to update
+        "404":
+          description: Ticket not found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+                    example: Ticket not found
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+  # ─── Comments ────────────────────────────────────────────────────────────────
+  /tickets/{ticketId}/comments:
+    get:
+      summary: List comments for a ticket
+      description: Returns all comments for a ticket in chronological order.
+      tags: [Comments]
+      parameters:
+        - name: ticketId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          example: "4c41de6c-ab53-46d7-8eb4-6a4ee99577b6"
+      responses:
+        "200":
+          description: Array of comments
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Comment"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+    post:
+      summary: Add a comment to a ticket
+      description: |
+        Adds a progress note / comment to a ticket.
+        Content is trimmed before saving.
+      tags: [Comments]
+      parameters:
+        - name: ticketId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          example: "4c41de6c-ab53-46d7-8eb4-6a4ee99577b6"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [content]
+              properties:
+                content:
+                  type: string
+                  description: The comment text (must be non-empty after trim)
+                  example: "Investigated the login flow — the Safari issue is caused by a missing SameSite attribute on the session cookie."
+      responses:
+        "201":
+          description: Comment created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Comment"
+        "400":
+          description: Missing or blank content
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+                    example: content is required
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+components:
+  schemas:
+    Category:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: "15bace67-0253-4f5d-88f7-0e19615de3bf"
+        name:
+          type: string
+          example: Billing
+        description:
+          type: string
+          nullable: true
+          example: "Billing and invoice related issues"
+        created_at:
+          type: string
+          format: date-time
+          example: "2026-07-17T08:40:59.394Z"
+        updated_at:
+          type: string
+          format: date-time
+          nullable: true
+          example: "2026-07-17T08:40:59.394Z"
+      required: [id, name, created_at]
+
+    Customer:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: "c57be56a-4fda-4e26-bc69-a638bc4377b4"
+        name:
+          type: string
+          example: Bob Jones
+        email:
+          type: string
+          format: email
+          example: bob@example.com
+        phone:
+          type: string
+          nullable: true
+          example: "+1 555 0200"
+        created_at:
+          type: string
+          format: date-time
+          example: "2026-07-17T08:40:59.412Z"
+        updated_at:
+          type: string
+          format: date-time
+          nullable: true
+          example: "2026-07-17T08:40:59.412Z"
+      required: [id, name, email, created_at]
+
+    Ticket:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: "4c41de6c-ab53-46d7-8eb4-6a4ee99577b6"
+        title:
+          type: string
+          example: Payment failed
+        description:
+          type: string
+          nullable: true
+          example: Card declined
+        customer_id:
+          type: string
+          format: uuid
+          example: "c57be56a-4fda-4e26-bc69-a638bc4377b4"
+        customer_name:
+          type: string
+          example: Bob Jones
+        category_id:
+          type: string
+          format: uuid
+          example: "15bace67-0253-4f5d-88f7-0e19615de3bf"
+        category_name:
+          type: string
+          example: Account
+        priority:
+          type: string
+          enum: [low, medium, high, critical]
+          example: critical
+        status:
+          type: string
+          enum: [open, in-progress, resolved, closed]
+          example: open
+        created_at:
+          type: string
+          format: date-time
+          example: "2026-07-17T08:40:59.475Z"
+        updated_at:
+          type: string
+          format: date-time
+          example: "2026-07-17T08:40:59.475Z"
+        resolved_at:
+          type: string
+          format: date-time
+          nullable: true
+          example: null
+        closed_at:
+          type: string
+          format: date-time
+          nullable: true
+          example: null
+      required: [id, title, customer_id, customer_name, category_id, category_name, priority, status, created_at, updated_at]
+
+    TicketDetail:
+      allOf:
+        - $ref: "#/components/schemas/Ticket"
+        - type: object
+          properties:
+            customer_email:
+              type: string
+              format: email
+              example: bob@example.com
+            customer_phone:
+              type: string
+              nullable: true
+              example: "+1 555 0200"
+
+    Comment:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: "0e3c6a44-3d10-4f12-aac1-815b1cec4ec6"
+        ticket_id:
+          type: string
+          format: uuid
+          example: "4c41de6c-ab53-46d7-8eb4-6a4ee99577b6"
+        content:
+          type: string
+          example: "Investigated the login flow — root cause identified."
+        created_at:
+          type: string
+          format: date-time
+          example: "2026-07-17T09:03:04.454Z"
+      required: [id, ticket_id, content, created_at]
+
+  responses:
+    ServerError:
+      description: Internal server error
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              error:
+                type: string
+                example: "Unexpected error message from database or runtime"
