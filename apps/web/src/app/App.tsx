@@ -18,6 +18,18 @@ import {
   Inbox,
 } from "lucide-react";
 import { clsx } from "clsx";
+import { formatDate, formatDateTime } from "../lib/utils";
+import {
+  PriorityBadge,
+  StatusBadge,
+  Btn,
+  Input,
+  Textarea,
+  Select,
+  Field,
+  EmptyState,
+  DetailRow,
+} from "./components";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -238,219 +250,8 @@ const INITIAL_TICKETS: Ticket[] = [
 
 // ─── Utilities ────────────────────────────────────────────────────────────────
 
-function formatDate(date: Date) {
-  return date.toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
-}
-
-function formatDateTime(date: Date) {
-  return date.toLocaleString("en-US", {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
-}
-
 function generateId() {
   return Math.random().toString(36).substr(2, 8).toUpperCase();
-}
-
-// ─── Badge configs ────────────────────────────────────────────────────────────
-
-const priorityConfig: Record<Priority, { label: string; cls: string }> = {
-  low: {
-    label: "Low",
-    cls: "bg-stone-100 text-stone-600 dark:bg-stone-800/60 dark:text-stone-400",
-  },
-  medium: {
-    label: "Medium",
-    cls: "bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-400",
-  },
-  high: {
-    label: "High",
-    cls: "bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-400",
-  },
-  critical: {
-    label: "Critical",
-    cls: "bg-red-50 text-red-700 dark:bg-red-950/60 dark:text-red-400",
-  },
-};
-
-const statusConfig: Record<Status, { label: string; cls: string }> = {
-  open: {
-    label: "Open",
-    cls: "bg-sky-50 text-sky-700 dark:bg-sky-950/60 dark:text-sky-400",
-  },
-  "in-progress": {
-    label: "In Progress",
-    cls: "bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-400",
-  },
-  resolved: {
-    label: "Resolved",
-    cls: "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400",
-  },
-  closed: {
-    label: "Closed",
-    cls: "bg-stone-100 text-stone-500 dark:bg-stone-800/60 dark:text-stone-500",
-  },
-};
-
-// ─── Primitive components ─────────────────────────────────────────────────────
-
-function PriorityBadge({ priority }: { priority: Priority }) {
-  const c = priorityConfig[priority];
-  return (
-    <span
-      className={clsx(
-        "inline-flex items-center px-2 py-0.5 rounded text-xs font-medium tracking-wide",
-        c.cls
-      )}
-    >
-      {c.label}
-    </span>
-  );
-}
-
-function StatusBadge({ status }: { status: Status }) {
-  const c = statusConfig[status];
-  return (
-    <span
-      className={clsx(
-        "inline-flex items-center px-2 py-0.5 rounded text-xs font-medium tracking-wide",
-        c.cls
-      )}
-    >
-      {c.label}
-    </span>
-  );
-}
-
-function Btn({
-  children,
-  variant = "primary",
-  size = "md",
-  onClick,
-  disabled,
-  className,
-  type = "button",
-}: {
-  children: React.ReactNode;
-  variant?: "primary" | "secondary" | "ghost";
-  size?: "sm" | "md";
-  onClick?: () => void;
-  disabled?: boolean;
-  className?: string;
-  type?: "button" | "submit";
-}) {
-  const base =
-    "inline-flex items-center gap-1.5 font-medium rounded transition-all duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer";
-  const sizes = { sm: "px-3 py-1.5 text-xs", md: "px-4 py-2 text-sm" };
-  const variants = {
-    primary:
-      "bg-primary text-primary-foreground hover:bg-primary/90 active:scale-[0.98]",
-    secondary:
-      "bg-card text-foreground border border-border hover:bg-muted active:scale-[0.98]",
-    ghost:
-      "text-muted-foreground hover:text-foreground hover:bg-muted active:scale-[0.98]",
-  };
-  return (
-    <button
-      type={type}
-      onClick={onClick}
-      disabled={disabled}
-      className={clsx(base, sizes[size], variants[variant], className)}
-    >
-      {children}
-    </button>
-  );
-}
-
-function Input({
-  value,
-  onChange,
-  placeholder,
-  className,
-  type = "text",
-}: {
-  value: string;
-  onChange: (v: string) => void;
-  placeholder?: string;
-  className?: string;
-  type?: string;
-}) {
-  return (
-    <input
-      type={type}
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      placeholder={placeholder}
-      className={clsx(
-        "w-full bg-card border border-border rounded px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground",
-        "focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus:border-primary/40 transition-all duration-150",
-        className
-      )}
-    />
-  );
-}
-
-function Textarea({
-  value,
-  onChange,
-  placeholder,
-  rows = 4,
-}: {
-  value: string;
-  onChange: (v: string) => void;
-  placeholder?: string;
-  rows?: number;
-}) {
-  return (
-    <textarea
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      placeholder={placeholder}
-      rows={rows}
-      className="w-full bg-card border border-border rounded px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus:border-primary/40 transition-all duration-150 resize-none"
-    />
-  );
-}
-
-function Select({
-  value,
-  onChange,
-  options,
-  placeholder,
-  className,
-}: {
-  value: string;
-  onChange: (v: string) => void;
-  options: { value: string; label: string }[];
-  placeholder?: string;
-  className?: string;
-}) {
-  return (
-    <select
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      className={clsx(
-        "bg-card border border-border rounded px-3 py-2 text-sm text-foreground",
-        "focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus:border-primary/40 transition-all duration-150",
-        "appearance-none cursor-pointer",
-        className
-      )}
-    >
-      {placeholder && <option value="">{placeholder}</option>}
-      {options.map((o) => (
-        <option key={o.value} value={o.value}>
-          {o.label}
-        </option>
-      ))}
-    </select>
-  );
 }
 
 function PageWrap({ children }: { children: React.ReactNode }) {
@@ -1304,35 +1105,6 @@ function TicketDetail({
   );
 }
 
-function DetailRow({
-  icon,
-  label,
-  value,
-  mono,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  value: string;
-  mono?: boolean;
-}) {
-  return (
-    <div className="flex items-start gap-2.5">
-      <span className="text-muted-foreground mt-0.5 shrink-0">{icon}</span>
-      <div>
-        <div className="text-xs text-muted-foreground">{label}</div>
-        <div
-          className={clsx(
-            "text-sm text-foreground",
-            mono && "font-mono"
-          )}
-        >
-          {value}
-        </div>
-      </div>
-    </div>
-  );
-}
-
 // ─── Customers ────────────────────────────────────────────────────────────────
 
 function CustomersScreen({
@@ -1530,53 +1302,6 @@ function RegisterCustomer({
         </form>
       </div>
     </PageWrap>
-  );
-}
-
-// ─── Shared helpers ───────────────────────────────────────────────────────────
-
-function Field({
-  label,
-  required,
-  children,
-}: {
-  label: string;
-  required?: boolean;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="space-y-1.5">
-      <label className="text-sm font-medium text-foreground">
-        {label}
-        {required && <span className="text-red-500 ml-0.5">*</span>}
-      </label>
-      {children}
-    </div>
-  );
-}
-
-function EmptyState({
-  icon,
-  title,
-  description,
-  action,
-}: {
-  icon: React.ReactNode;
-  title: string;
-  description: string;
-  action?: React.ReactNode;
-}) {
-  return (
-    <div className="bg-card border border-border rounded-lg py-16 flex flex-col items-center gap-3">
-      <div className="w-10 h-10 bg-muted rounded-full flex items-center justify-center">
-        {icon}
-      </div>
-      <div className="text-sm font-medium text-foreground">{title}</div>
-      <div className="text-xs text-muted-foreground max-w-xs text-center">
-        {description}
-      </div>
-      {action && <div className="mt-1">{action}</div>}
-    </div>
   );
 }
 
