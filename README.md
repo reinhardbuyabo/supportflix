@@ -138,21 +138,22 @@ Customer support ticket management system. Log, track, and resolve customer issu
 - **NFR-12**: CORS enabled on the API server
 - **NFR-13**: Parameterized SQL queries prevent injection
 
-## Tech Stack
+## Specs
 
-| Layer | Technology |
+| | |
 |---|---|
-| Frontend framework | React 18 + TypeScript |
-| Build tool | Vite 6 |
-| Styling | Tailwind CSS 4 + CSS modules |
-| Animations | Motion (framer-motion) |
-| Backend framework | Express 5 (Node.js) |
-| Database | PostgreSQL (Supabase) |
-| Database driver | `pg` (node-postgres) |
-| Icons | Lucide React |
-| UI primitives | Radix UI (via shadcn) |
-| Testing (API) | Vitest + Supertest |
-| Testing (FE) | Vitest + Testing Library |
+| **Language** | TypeScript 7 (strict mode) across frontend and backend |
+| **Frontend framework** | React 18 with hooks (useState, useEffect, useMemo) |
+| **Backend framework** | Express 5 (Node.js) with async route handlers |
+| **Database** | PostgreSQL with custom enums (`ticket_priority`, `ticket_status`) |
+| **Database driver** | `pg` (node-postgres) with connection pooling |
+| **Build tool** | Vite 6 with React and Tailwind plugins |
+| **Styling** | Tailwind CSS 4 + CSS modules |
+| **Animations** | Motion (framer-motion v12) |
+| **Icons** | Lucide React |
+| **UI primitives** | Radix UI primitives (via shadcn/ui) |
+| **Testing (API)** | Vitest + Supertest (HTTP integration tests) |
+| **Testing (FE)** | Vitest + Testing Library (component tests) |
 
 ## Project Structure
 
