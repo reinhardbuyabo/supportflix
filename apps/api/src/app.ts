@@ -1,19 +1,21 @@
 import express from "express";
 import cors from "cors";
-import { Pool } from "pg";
+import { pool } from "./db";
+import categoriesRouter from "./modules/categories/categories.routes";
+import customersRouter from "./modules/customers/customers.routes";
+import ticketsRouter from "./modules/tickets/tickets.routes";
+import commentsRouter from "./modules/comments/comments.routes";
 
 const app = express();
 
 app.use(cors());
 app.use(express.json());
 
-const pool = new Pool({ connectionString: process.env.DB_URL });
-
-app.get("/health", (_req, res) => {
+app.get("/api/health", (_req, res) => {
   res.json({ status: "ok", service: "supportflix-api" });
 });
 
-app.get("/health/db", async (_req, res) => {
+app.get("/api/health/db", async (_req, res) => {
   try {
     const result = await pool.query("SELECT NOW() as time");
     res.json({ status: "ok", time: result.rows[0].time });
@@ -22,13 +24,9 @@ app.get("/health/db", async (_req, res) => {
   }
 });
 
-app.get("/categories", async (_req, res) => {
-  try {
-    const result = await pool.query("SELECT * FROM categories ORDER BY name");
-    res.json({ status: "ok", data: result.rows });
-  } catch (err) {
-    res.status(503).json({ status: "error", message: (err as Error).message });
-  }
-});
+app.use("/api/categories", categoriesRouter);
+app.use("/api/customers", customersRouter);
+app.use("/api/tickets", ticketsRouter);
+app.use("/api/tickets/:ticketId/comments", commentsRouter);
 
 export default app;
