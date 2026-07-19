@@ -4,6 +4,8 @@ Customer support ticket management system. Log, track, and resolve customer issu
 
 ## Architecture
 
+![Conceptual Framework](supportflix-conceptual-framework.svg)
+
 ```
 ┌─────────────────────────────────────────────────────────────┐
 │                         Browser                              │
